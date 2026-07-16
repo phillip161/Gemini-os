@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GeminiOS Simulator</title>
+  <style>
+    :root {
+      --bg-gradient: radial-gradient(circle at 50% 50%, #0d0e15 0%, #050508 100%);
+      --gemini-spark: linear-gradient(135deg, #4285f4, #9b72cb, #d96570);
+      --accent-glow: rgba(155, 114, 203, 0.15);
+      --glass-bg: rgba(25, 27, 38, 0.65);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --glass-hover: rgba(255, 255, 255, 0.12);
+      --text-color: #f1f1f4;
+      --text-dim: #9e9eb0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: var(--bg-gradient);
+      height: 100vh;
+      overflow: hidden;
+      color: var(--text-color);
+      position: relative;
+    }
+
+    /* Ambient glow background effects */
+    .glow-orb {
+      position: absolute;
+      width: 450px;
+      height: 450px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--accent-glow) 0%, rgba(0,0,0,0) 70%);
+      top: -10%;
+      right: 10%;
+      pointer-events: none;
+      z-index: 1;
+      transition: background 0.5s ease;
+    }
+
+    /* Desktop Grid for Installed Apps & Dragged Items */
+    .desktop {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 60px;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(95px, 1fr));
+      grid-template-rows: repeat(auto-fill, minmax(105px, 1fr));
+      grid-gap: 15px;
+      align-content: start;
+      justify-items: center;
+      z-index: 2;
+    }
+
+    .desktop-icon {
+      width: 90px;
+      height: 95px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-radius: 12px;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .desktop-icon:hover {
+      background: var(--glass-hover);
+      transform: scale(1.05);
+    }
+
+    .desktop-icon img, .desktop-icon .icon-placeholder {
+      width: 45px;
+      height: 45px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 1.2rem;
+      color: white;
+      background-size: cover;
+      background-position: center;
+    }
+
+    .desktop-icon .label {
+      font-size: 0.72rem;
+      text-align: center;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+      padding: 0 4px;
+    }
+
+    .delete-app-btn {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: rgba(220, 53, 69, 0.9);
+      border: none;
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      font-size: 10px;
+      color: white;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+    }
+
+    .desktop-icon:hover .delete-app-btn {
+      display: flex;
+    }
+
+    /* Windows Setup */
+    .window {
+      position: absolute;
+      top: 10%;
+      left: 20%;
+      width: 650px;
+      height: 450px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(15px);
+      -webkit-backdrop-filter: blur(15px);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+      overflow: hidden;
+      transform-origin: center;
+      animation: openWindow 0.25s cubic-bezier(0.1, 0.9, 0.2, 1);
+    }
+
+    @keyframes openWindow {
+      from { transform: scale(0.9); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .window-header {
+      padding: 12px 16px;
+      background: rgba(10, 10, 15, 0.4);
+      border-bottom: 1px solid var(--glass-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: move;
+    }
+
+    .window-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .window-btn {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btn-close { background-color: #ff5f56; }
+    .btn-min { background-color: #ffbd2e; }
+    .btn-max { background-color: #27c93f; }
+
+    .window-content {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Media Players style */
+    .media-player-container {
+      background: #0d0e15;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .audio-player-ui {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 450px;
+      padding: 30px;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+
+    .audio-vinyl {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #333 20%, #111 21%, #111 100%);
+      margin: 0 auto 20px;
+      border: 5px solid #222;
+      animation: spin 3s linear infinite paused;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .audio-vinyl.playing {
+      animation-play-state: running;
+    }
+
+    .audio-vinyl-center {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--gemini-spark);
+    }
+
+    @keyframes spin {
+      100% { transform: rotate(360deg); }
+    }
+
+    .media-title {
+      font-size: 1rem;
+      font-weight: bold;
+      margin-bottom: 15px;
+      color: var(--text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    audio, video {
+      width: 100%;
+      outline: none;
+    }
+
+    video {
+      height: 100%;
+      background: black;
+    }
+
+    /* Terminal Styling */
+    .terminal-container {
+      background: #090a0f;
+      font-family: 'Courier New', Courier, monospace;
+      color: #39ff14;
+      height: 100%;
+      padding: 15px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      font-size: 0.9rem;
+    }
+
+    .terminal-output {
+      flex: 1;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+
+    .terminal-prompt-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .terminal-prompt {
+      color: #4285f4;
+      font-weight: bold;
+    }
+
+    .terminal-input {
+      background: transparent;
+      border: none;
+      color: #f1f1f4;
+      font-family: inherit;
+      font-size: inherit;
+      flex: 1;
+      outline: none;
+    }
+
+    /* Gemini Assistant Window Styles */
+    .gemini-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .gemini-config {
+      padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid var(--glass-border);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .gemini-config input {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      color: white;
+      font-size: 0.8rem;
+    }
+
+    .chat-messages {
+      flex: 1;
+      padding: 15px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .message {
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background: #4285f4;
+      color: white;
+      border-bottom-right-radius: 2px;
+    }
+
+    .message.ai {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-color);
+      border-bottom-left-radius: 2px;
+      border-left: 3px solid #9b72cb;
+    }
+
+    .chat-input-area {
+      padding: 12px;
+      border-top: 1px solid var(--glass-border);
+      display: flex;
+      gap: 8px;
+    }
+
+    .chat-input-area textarea {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      border-radius: 8px;
+      padding: 10px;
+      color: white;
+      resize: none;
+      height: 40px;
+      font-size: 0.9rem;
+    }
+
+    .chat-input-area textarea:focus {
+      outline: none;
+      border-color: #9b72cb;
+    }
+
+    .chat-send-btn {
+      background: var(--gemini-spark);
+      border: none;
+      color: white;
+      padding: 0 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: opacity 0.2s;
+    }
+
+    .chat-send-btn:hover {
+      opacity: 0.9;
+    }
+
+    /* Web App / Iframe Window Content */
+    .app-iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: white;
+    }
+
+    /* Taskbar Styling */
+    .taskbar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 55px;
+      background: rgba(10, 11, 16, 0.8);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--glass-border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      justify-content: space-between;
+      z-index: 100;
+    }
+
+    .taskbar-left {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Bottom-left Spark Button */
+    .gemini-menu-btn {
+      background: var(--gemini-spark);
+      border: none;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px rgba(155, 114, 203, 0.5);
+      transition: transform 0.2s;
+    }
+
+    .gemini-menu-btn:hover {
+      transform: scale(1.1) rotate(15deg);
+    }
+
+    .gemini-menu-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: white;
+    }
+
+    /* Taskbar Buttons */
+    .taskbar-btn {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      color: white;
+      padding: 0 15px;
+      height: 40px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+
+    .taskbar-btn:hover {
+      background: var(--glass-hover);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Forest 3D Button glow variation */
+    .forest-btn {
+      background: rgba(40, 167, 69, 0.2);
+      border: 1px solid rgba(40, 167, 69, 0.4);
+    }
+    
+    .forest-btn:hover {
+      background: rgba(40, 167, 69, 0.45);
+      border-color: rgba(40, 167, 69, 0.8);
+      box-shadow: 0 0 10px rgba(40, 167, 69, 0.4);
+    }
+
+    /* Hide input file system tag visually */
+    #hiddenFileInput {
+      display: none;
+    }
+
+    /* Installer Modal */
+    .modal-overlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 150;
+    }
+
+    .modal {
+      background: #141522;
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      width: 350px;
+      padding: 24px;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+    }
+
+    .modal h3 {
+      margin-bottom: 16px;
+      font-size: 1.1rem;
+    }
+
+    .modal-input {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      border-radius: 8px;
+      padding: 10px;
+      color: white;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+    }
+
+    .modal-buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .modal-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      border: none;
+    }
+
+    .modal-btn.cancel {
+      background: transparent;
+      color: var(--text-dim);
+    }
+
+    .modal-btn.confirm {
+      background: #4285f4;
+      color: white;
+    }
+
+    .taskbar-right {
+      color: var(--text-dim);
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="glow-orb" id="glowOrb"></div>
+
+  <div class="desktop" id="desktop"></div>
+
+  <div class="taskbar">
+    <div class="taskbar-left">
+      <button class="gemini-menu-btn" onclick="toggleGeminiWindow()" title="Talk to Gemini">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/>
+        </svg>
+      </button>
+
+      <button class="taskbar-btn forest-btn" onclick="openForest3D()">
+        <span>🌲</span> Forest 3D
+      </button>
+
+      <button class="taskbar-btn" onclick="openInstallerModal()">
+        <span>+</span> Install Website
+      </button>
+
+      <button class="taskbar-btn" onclick="triggerFileUpload()">
+        <span>📂</span> Upload File
+      </button>
+      <input type="file" id="hiddenFileInput" accept="image/*, .html, audio/mp3, audio/mpeg, audio/ogg, audio/vorbis, video/mp4, video/ogg, .ogg, .oga, .ogv" onchange="handleFileSelected(event)">
+
+      <button class="taskbar-btn" onclick="openTerminalWindow()">
+        <span>💻</span> Terminal
+      </button>
+    </div>
+    
+    <div class="taskbar-right" id="clock">
+      12:00 PM
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="installerModal">
+    <div class="modal">
+      <h3>Install Web App</h3>
+      <input type="text" id="appNameInput" class="modal-input" placeholder="Website Name (e.g. Google)">
+      <input type="text" id="appUrlInput" class="modal-input" placeholder="URL (e.g. https://google.com)">
+      <div class="modal-buttons">
+        <button class="modal-btn cancel" onclick="closeInstallerModal()">Cancel</button>
+        <button class="modal-btn confirm" onclick="confirmInstallWebsite()">Install</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Global OS State
+    let windowZIndex = 10;
+    
+    // Persistent OS Apps & Imported Files saved in LocalStorage
+    let systemApps = JSON.parse(localStorage.getItem('geminiOS_apps')) || [
+      { type: 'web', name: 'Wikipedia', url: 'https://en.m.wikipedia.org' }
+    ];
+
+    // Simple Drag & Drop Logic for Windows
+    function makeDraggable(element, dragHandle) {
+      let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+      dragHandle.onmousedown = dragMouseDown;
+
+      function dragMouseDown(e) {
+        e = e || window.event;
+        if(e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'AUDIO' || e.target.tagName === 'VIDEO') return;
+        
+        e.preventDefault();
+        windowZIndex++;
+        element.style.zIndex = windowZIndex;
+        pos3 = e.clientX;
+        pos4 = e.clientY;
+        document.onmouseup = closeDragElement;
+        document.onmousemove = elementDrag;
+      }
+
+      function elementDrag(e) {
+        e = e || window.event;
+        e.preventDefault();
+        pos1 = pos3 - e.clientX;
+        pos2 = pos4 - e.clientY;
+        pos3 = e.clientX;
+        pos4 = e.clientY;
+        element.style.top = (element.offsetTop - pos2) + "px";
+        element.style.left = (element.offsetLeft - pos1) + "px";
+      }
+
+      function closeDragElement() {
+        document.onmouseup = null;
+        document.onmousemove = null;
+      }
+    }
+
+    // Direct launcher for Forest 3D
+    function openForest3D() {
+      openAppWindow({
+        type: 'web',
+        name: 'Forest 3D',
+        url: 'https://forest3d-akjuppac.manus.space/'
+      });
+    }
+
+    // Trigger File Explorer
+    function triggerFileUpload() {
+      document.getElementById('hiddenFileInput').click();
+    }
+
+    // Process Selected File (Image, HTML, MP3, OGG, MP4)
+    function handleFileSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      const fileName = file.name;
+      const lowerName = fileName.toLowerCase();
+
+      if (file.type.startsWith('image/')) {
+        reader.onload = function(e) {
+          saveAppToSystem({ type: 'image', name: fileName, data: e.target.result });
+        };
+        reader.readAsDataURL(file);
+      } 
+      else if (lowerName.endsWith('.html') || file.type === 'text/html') {
+        reader.onload = function(e) {
+          saveAppToSystem({ type: 'html', name: fileName, data: e.target.result });
+        };
+        reader.readAsText(file);
+      } 
+      else if (
+        file.type.startsWith('audio/') || 
+        lowerName.endsWith('.mp3') || 
+        lowerName.endsWith('.ogg') || 
+        lowerName.endsWith('.oga')
+      ) {
+        reader.onload = function(e) {
+          saveAppToSystem({ type: 'audio', name: fileName, data: e.target.result });
+        };
+        reader.readAsDataURL(file);
+      } 
+      else if (
+        file.type.startsWith('video/') || 
+        lowerName.endsWith('.mp4') || 
+        lowerName.endsWith('.ogv')
+      ) {
+        reader.onload = function(e) {
+          saveAppToSystem({ type: 'video', name: fileName, data: e.target.result });
+        };
+        reader.readAsDataURL(file);
+      } 
+      else {
+        alert("Unsupported file format! Please upload an Image, HTML app, MP3/OGG audio, or MP4/OGV video.");
+      }
+
+      event.target.value = '';
+    }
+
+    // Save app configurations & reload shortcuts
+    function saveAppToSystem(appObj) {
+      systemApps.push(appObj);
+      try {
+        localStorage.setItem('geminiOS_apps', JSON.stringify(systemApps));
+      } catch (e) {
+        console.warn("Storage quota filled. Operating with temporary session memory.", e);
+      }
+      renderDesktopIcons();
+    }
+
+    // Dynamic Shortcut Renderer
+    function renderDesktopIcons() {
+      const desktop = document.getElementById('desktop');
+      desktop.innerHTML = '';
+
+      systemApps.forEach((app, index) => {
+        const appIcon = document.createElement('div');
+        appIcon.className = 'desktop-icon';
+        
+        // Define Custom Click Handler
+        appIcon.onclick = () => openAppWindow(app);
+
+        // Customize display design base on imported file format
+        let iconMarkup = '';
+        if (app.type === 'web') {
+          iconMarkup = `<div class="icon-placeholder" style="background: #252830;">W</div>`;
+        } else if (app.type === 'html') {
+          iconMarkup = `<div class="icon-placeholder" style="background: #e44d26;">HTML</div>`;
+        } else if (app.type === 'image') {
+          iconMarkup = `<div class="icon-placeholder" style="background-image: url('${app.data}')"></div>`;
+        } else if (app.type === 'audio') {
+          iconMarkup = `<div class="icon-placeholder" style="background: #9b72cb; font-size: 1.5rem;">🎵</div>`;
+        } else if (app.type === 'video') {
+          iconMarkup = `<div class="icon-placeholder" style="background: #4285f4; font-size: 1.5rem;">🎬</div>`;
+        }
+
+        appIcon.innerHTML = `
+          ${app.name !== 'Wikipedia' ? `<button class="delete-app-btn" onclick="uninstallApp(${index}, event)">&times;</button>` : ''}
+          ${iconMarkup}
+          <div class="label" title="${app.name}">${app.name}</div>
+        `;
+        desktop.appendChild(appIcon);
+      });
+    }
+
+    // Unified App Window Launcher
+    function openAppWindow(app) {
+      windowZIndex++;
+      const winId = 'win-' + Date.now();
+      
+      const win = document.createElement('div');
+      win.id = winId;
+      win.className = 'window';
+      win.style.zIndex = windowZIndex;
+      win.style.top = '12%';
+      win.style.left = '20%';
+
+      let headerTitle = '';
+      let contentBody = '';
+
+      // If it is our Forest 3D app, make the window bigger by default
+      if (app.name === 'Forest 3D') {
+        win.style.width = '850px';
+        win.style.height = '580px';
+      }
+
+      if (app.type === 'web') {
+        headerTitle = `🌐 ${app.name}`;
+        contentBody = `<iframe class="app-iframe" src="${app.url}"></iframe>`;
+      } 
+      else if (app.type === 'html') {
+        headerTitle = `📄 App: ${app.name}`;
+        contentBody = `<iframe class="app-iframe" id="iframe-${winId}"></iframe>`;
+      } 
+      else if (app.type === 'image') {
+        headerTitle = `🖼️ Image Viewer: ${app.name}`;
+        win.style.width = '500px';
+        win.style.height = '400px';
+        contentBody = `
+          <div style="background: #0d0e15; height: 100%; display: flex; align-items: center; justify-content: center; padding: 10px;">
+            <img src="${app.data}" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+          </div>
+        `;
+      } 
+      else if (app.type === 'audio') {
+        headerTitle = `🎵 Music Player: ${app.name}`;
+        win.style.width = '480px';
+        win.style.height = '360px';
+        contentBody = `
+          <div class="media-player-container">
+            <div class="audio-player-ui">
+              <div class="audio-vinyl" id="vinyl-${winId}">
+                <div class="audio-vinyl-center"></div>
+              </div>
+              <div class="media-title">${app.name}</div>
+              <audio controls src="${app.data}" id="audio-el-${winId}"></audio>
+            </div>
+          </div>
+        `;
+      } 
+      else if (app.type === 'video') {
+        headerTitle = `🎬 Video Player: ${app.name}`;
+        win.style.width = '600px';
+        win.style.height = '420px';
+        contentBody = `
+          <div class="media-player-container" style="padding:0;">
+            <video controls src="${app.data}"></video>
+          </div>
+        `;
+      }
+
+      win.innerHTML = `
+        <div class="window-header">
+          <div class="window-title">${headerTitle}</div>
+          <div class="window-controls">
+            <button class="window-btn btn-close" onclick="document.getElementById('${winId}').remove()"></button>
+          </div>
+        </div>
+        <div class="window-content">${contentBody}</div>
+      `;
+
+      document.body.appendChild(win);
+      makeDraggable(win, win.querySelector('.window-header'));
+
+      if (app.type === 'html') {
+        const iframe = document.getElementById(`iframe-${winId}`);
+        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        doc.open();
+        doc.write(app.data);
+        doc.close();
+      }
+
+      if (app.type === 'audio') {
+        const audioEl = document.getElementById(`audio-el-${winId}`);
+        const vinyl = document.getElementById(`vinyl-${winId}`);
+        audioEl.onplay = () => vinyl.classList.add('playing');
+        audioEl.onpause = () => vinyl.classList.remove('playing');
+      }
+    }
+
+    // Toggle Gemini AI Window
+    function toggleGeminiWindow() {
+      let geminiWin = document.getElementById('gemini-window');
+      if (geminiWin) {
+        geminiWin.remove();
+        return;
+      }
+
+      geminiWin = document.createElement('div');
+      geminiWin.id = 'gemini-window';
+      geminiWin.className = 'window';
+      geminiWin.style.top = '15%';
+      geminiWin.style.left = '25%';
+      geminiWin.style.zIndex = ++windowZIndex;
+      
+      geminiWin.innerHTML = `
+        <div class="window-header">
+          <div class="window-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="#9b72cb"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+            Gemini Assistant
+          </div>
+          <div class="window-controls">
+            <button class="window-btn btn-close" onclick="document.getElementById('gemini-window').remove()"></button>
+          </div>
+        </div>
+        <div class="window-content">
+          <div class="gemini-container">
+            <div class="gemini-config">
+              <input type="password" id="geminiApiKey" placeholder="Paste Gemini API Key here (optional)...">
+            </div>
+            <div class="chat-messages" id="chatMessages">
+              <div class="message ai">Hi! I am Gemini. Type a message to talk to me. (If you want to use real responses, paste your Google AI Studio API Key in the box above!)</div>
+            </div>
+            <div class="chat-input-area">
+              <textarea id="chatInput" placeholder="Ask Gemini..."></textarea>
+              <button class="chat-send-btn" onclick="sendGeminiMessage()">Send</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(geminiWin);
+      makeDraggable(geminiWin, geminiWin.querySelector('.window-header'));
+      
+      document.getElementById('chatInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendGeminiMessage();
+        }
+      });
+    }
+
+    // Send Message to Gemini (API / Mock Simulation)
+    async function sendGeminiMessage() {
+      const chatInput = document.getElementById('chatInput');
+      const messagesContainer = document.getElementById('chatMessages');
+      const apiKey = document.getElementById('geminiApiKey').value.trim();
+      const userText = chatInput.value.trim();
+
+      if (!userText) return;
+
+      const userMsgDiv = document.createElement('div');
+      userMsgDiv.className = 'message user';
+      userMsgDiv.innerText = userText;
+      messagesContainer.appendChild(userMsgDiv);
+      chatInput.value = '';
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+      const thinkingMsgDiv = document.createElement('div');
+      thinkingMsgDiv.className = 'message ai';
+      thinkingMsgDiv.innerText = "Thinking...";
+      messagesContainer.appendChild(thinkingMsgDiv);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+      if (apiKey) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: userText }] }]
+            })
+          });
+          const data = await response.json();
+          const aiResponse = data.candidates[0].content.parts[0].text;
+          thinkingMsgDiv.innerText = aiResponse;
+        } catch (error) {
+          thinkingMsgDiv.innerText = "Error contacting the API. Check your API key or connection.";
+        }
+      } else {
+        setTimeout(() => {
+          const mockResponses = [
+            `I'm running in mock simulator mode! Providing real API power is easy: paste your Gemini API Key in the field above!`,
+            `That's neat! Keep uploading your HTML apps, videos, and music to test them out!`,
+            `GeminiOS audio and video players are ready to handle high quality local files.`
+          ];
+          const randomResponse = mockResponses[Math.floor(Math.random() * mockResponses.length)];
+          thinkingMsgDiv.innerText = randomResponse;
+          messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }, 1000);
+      }
+    }
+
+    // Open Interactive Terminal Window
+    function openTerminalWindow() {
+      windowZIndex++;
+      const terminalId = 'terminal-' + Date.now();
+      
+      const win = document.createElement('div');
+      win.id = terminalId;
+      win.className = 'window';
+      win.style.zIndex = windowZIndex;
+      win.style.top = '25%';
+      win.style.left = '30%';
+      win.style.width = '600px';
+      win.style.height = '380px';
+
+      win.innerHTML = `
+        <div class="window-header">
+          <div class="window-title">
+            <span style="font-weight:bold; color:#39ff14; margin-right:4px;">&gt;_</span> Terminal
+          </div>
+          <div class="window-controls">
+            <button class="window-btn btn-close" onclick="document.getElementById('${terminalId}').remove()"></button>
+          </div>
+        </div>
+        <div class="window-content">
+          <div class="terminal-container" onclick="document.getElementById('input-${terminalId}').focus()">
+            <div class="terminal-output" id="output-${terminalId}">GeminiOS Terminal [Version 1.3.2]\nType 'help' to see available commands.\n\n</div>
+            <div class="terminal-prompt-line">
+              <span class="terminal-prompt">user@geminios:~$</span>
+              <input type="text" class="terminal-input" id="input-${terminalId}" autofocus autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(win);
+      makeDraggable(win, win.querySelector('.window-header'));
+
+      const terminalInput = document.getElementById(`input-${terminalId}`);
+      const terminalOutput = document.getElementById(`output-${terminalId}`);
+
+      terminalInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          const commandLine = terminalInput.value.trim();
+          terminalInput.value = '';
+          
+          if (commandLine === '') return;
+
+          terminalOutput.innerText += `user@geminios:~$ ${commandLine}\n`;
+          handleTerminalCommand(commandLine, terminalOutput);
+          
+          const container = terminalOutput.parentElement;
+          container.scrollTop = container.scrollHeight;
+        }
+      });
+    }
+
+    // Command Processor Engine
+    function handleTerminalCommand(cmdString, outputElement) {
+      const parts = cmdString.split(' ');
+      const mainCommand = parts[0].toLowerCase();
+      const args = parts.slice(1);
+
+      switch (mainCommand) {
+        case 'help':
+          outputElement.innerText += `Available commands:\n` +
+            `  help                       - Show this guide\n` +
+            `  ls                         - List desktop shortcuts\n` +
+            `  install [name] [url]       - Install a website shortcut\n` +
+            `  uninstall [name]           - Remove website/uploaded files\n` +
+            `  neofetch                   - System configuration layout\n` +
+            `  theme [color]              - Change environment accent glow\n` +
+            `  clear                      - Clear terminal history\n\n`;
+          break;
+
+        case 'ls':
+          outputElement.innerText += `Desktop Shortcuts:\n`;
+          systemApps.forEach(app => {
+            outputElement.innerText += `  - [${app.type.toUpperCase()}] ${app.name}\n`;
+          });
+          outputElement.innerText += `\n`;
+          break;
+
+        case 'clear':
+          outputElement.innerText = '';
+          break;
+
+        case 'neofetch':
+          outputElement.innerText += `               \n` +
+            `   /\`\\       OS: GeminiOS Simulator v1.3.2\n` +
+            `  /  *\\      Kernel: WebKit JS Engine v2026\n` +
+            ` /_____\\     Uptime: ${Math.floor(performance.now() / 1000)}s\n` +
+            ` \\     /     Shell: Bash-JS-Terminal\n` +
+            `  \\   /      Theme: Deep Space Glass\n` +
+            `   \\_/       Desktop Files: ${systemApps.length}\n\n`;
+          break;
+
+        case 'install':
+          if (args.length < 2) {
+            outputElement.innerText += `Error: Syntax error. Usage: install [name] [url]\n\n`;
+          } else {
+            const name = args[0];
+            const url = args[1];
+            systemApps.push({ type: 'web', name, url });
+            localStorage.setItem('geminiOS_apps', JSON.stringify(systemApps));
+            renderDesktopIcons();
+            outputElement.innerText += `Successfully installed '${name}' shortcut.\n\n`;
+          }
+          break;
+
+        case 'uninstall':
+          if (args.length < 1) {
+            outputElement.innerText += `Error: Usage: uninstall [name]\n\n`;
+          } else {
+            const targetName = args.join(' ');
+            const initialLength = systemApps.length;
+            systemApps = systemApps.filter(app => app.name.toLowerCase() !== targetName.toLowerCase());
+            
+            if (systemApps.length < initialLength) {
+              localStorage.setItem('geminiOS_apps', JSON.stringify(systemApps));
+              renderDesktopIcons();
+              outputElement.innerText += `Successfully uninstalled '${targetName}'.\n\n`;
+            } else {
+              outputElement.innerText += `Error: Desktop icon named '${targetName}' not found.\n\n`;
+            }
+          }
+          break;
+
+        case 'theme':
+          if (args.length < 1) {
+            outputElement.innerText += `Error: Please select a color (red/blue/cyan/gold/pink).\n\n`;
+          } else {
+            const targetColor = args[0].toLowerCase();
+            const orb = document.getElementById('glowOrb');
+            if (targetColor === 'red') {
+              orb.style.background = 'radial-gradient(circle, rgba(220, 53, 69, 0.25) 0%, rgba(0,0,0,0) 70%)';
+            } else if (targetColor === 'cyan' || targetColor === 'blue') {
+              orb.style.background = 'radial-gradient(circle, rgba(0, 240, 255, 0.25) 0%, rgba(0,0,0,0) 70%)';
+            } else if (targetColor === 'gold' || targetColor === 'yellow') {
+              orb.style.background = 'radial-gradient(circle, rgba(255, 193, 7, 0.2) 0%, rgba(0,0,0,0) 70%)';
+            } else if (targetColor === 'pink') {
+              orb.style.background = 'radial-gradient(circle, rgba(217, 101, 112, 0.25) 0%, rgba(0,0,0,0) 70%)';
+            } else {
+              orb.style.background = 'radial-gradient(circle, rgba(155, 114, 203, 0.15) 0%, rgba(0,0,0,0) 70%)';
+            }
+            outputElement.innerText += `Theme changed successfully.\n\n`;
+          }
+          break;
+
+        default:
+          outputElement.innerText += `geminios: command not found: ${mainCommand}.\n\n`;
+      }
+    }
+
+    // Modal Control functions
+    function openInstallerModal() {
+      document.getElementById('installerModal').style.display = 'flex';
+    }
+
+    // Close Installer
+    function closeInstallerModal() {
+      document.getElementById('installerModal').style.display = 'none';
+      document.getElementById('appNameInput').value = '';
+      document.getElementById('appUrlInput').value = '';
+    }
+
+    function confirmInstallWebsite() {
+      const name = document.getElementById('appNameInput').value.trim();
+      const url = document.getElementById('appUrlInput').value.trim();
+
+      if (!name || !url) {
+        alert("Please provide both a Name and a valid URL.");
+        return;
+      }
+
+      saveAppToSystem({ type: 'web', name, url });
+      closeInstallerModal();
+    }
+
+    // Delete App or uploaded document
+    function uninstallApp(index, event) {
+      event.stopPropagation();
+      systemApps.splice(index, 1);
+      localStorage.setItem('geminiOS_apps', JSON.stringify(systemApps));
+      renderDesktopIcons();
+    }
+
+    // Clock Functionality
+    function updateClock() {
+      const clock = document.getElementById('clock');
+      const now = new Date();
+      clock.innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Start-up Initializers
+    renderDesktopIcons();
+    setInterval(updateClock, 1000);
+    updateClock();
+  </script>
+</body>
+</html>
